@@ -1,52 +1,15 @@
 <?php
-    header("Access-Control-Allow-Origin: *");
-    include 'dbconnect.php';
+// Food and medical donations. Money goes through payment.php.
+require_once __DIR__ . '/common.php';
+requireMethod('POST');
 
-    if ($_SERVER['REQUEST_METHOD'] != 'POST') {
-        http_response_code(405);
-        echo json_encode(array('error' => 'Method Not Allowed'));
-        exit();
-    }
+$user = requireUser();
+$type = postChoice('donation_type', 'a donation type', ['Food', 'Medical']);
+$description = postText('description', 'a description', 5000);
+$pet = requirePet('Donation Request');
 
-    // REQUIRED FIELDS
-    $user_id = $_POST['user_id'] ?? '';
-    $pet_id = $_POST['pet_id'] ?? '';
-    $donation_type = $_POST['donation_type'] ?? '';
-    $amount = $_POST['amount'] ?? '';
-    $description = addslashes($_POST['description'] ?? '');
-
-    // INSERT ADOPTION REQUEST
-    $sqlinsertdonation = "
-        INSERT INTO tbl_donations (user_id, pet_id, donation_type, amount, description)
-        VALUES ('$user_id', '$pet_id', '$donation_type', '$amount', '$description')
-    ";
-
-    try {
-        if ($conn->query($sqlinsertdonation) === TRUE) {
-            $response = array(
-                'success' => true,
-                'message' => 'Donation submitted successfully'
-            );
-            sendJsonResponse($response);
-        } else {
-            $response = array(
-                'success' => false,
-                'message' => 'Failed to submit donation'
-            );
-            sendJsonResponse($response);
-        }
-    } catch (Exception $e) {
-        $response = array(
-            'success' => false,
-            'message' => $e->getMessage()
-        );
-        sendJsonResponse($response);
-    }
-
-    // FUNCTION TO SEND JSON RESPONSE
-    function sendJsonResponse($sentArray)
-    {
-        header('Content-Type: application/json');
-        echo json_encode($sentArray);
-    }
-?>
+query(
+    'INSERT INTO tbl_donations (user_id, pet_id, donation_type, amount, description) VALUES (?, ?, ?, 0, ?)',
+    [$user['user_id'], $pet['pet_id'], $type, $description]
+);
+sendJsonResponse(['success' => true, 'message' => 'Donation submitted successfully']);

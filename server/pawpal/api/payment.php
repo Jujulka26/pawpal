@@ -1,46 +1,42 @@
 <?php
-error_reporting(0);
-//include_once("dbconnect.php");
+// Creates a Billplz bill for the logged-in user and returns its payment page.
+require_once __DIR__ . '/payment_common.php';
+requireMethod('POST');
 
-$email = $_GET['email']; //email
-$phone = $_GET['phone']; 
-$name = $_GET['name']; 
-$credit = $_GET['credits']; 
-$userid = $_GET['userid'];
-$petid = $_GET['petid'];
+$user = requireUser();
+$cents = filter_var($_POST['amount'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 999999999]]);
+if ($cents === false) {
+    fail('Please enter a valid donation amount');
+}
+$pet = requirePet('Donation Request');
 
+$request = curl_init(config('billplz_url'));
+curl_setopt_array($request, [
+    CURLOPT_USERPWD => config('billplz_api_key') . ':',
+    CURLOPT_TIMEOUT => 30,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POSTFIELDS => http_build_query([
+        'collection_id' => config('billplz_collection_id'),
+        'email' => $user['email'],
+        'name' => $user['name'],
+        'amount' => $cents,
+        'description' => mb_substr("PawPal donation for {$pet['pet_name']}", 0, 200),
+        'callback_url' => config('public_url') . '/payment_callback.php',
+        'redirect_url' => config('public_url') . '/payment_update.php',
+    ]),
+]);
+$answer = curl_exec($request);
+$bill = json_decode((string) $answer, true);
 
-$api_key = 'yourapikey';
-$collection_id = 'yourcollectionid';
-$host = 'https://www.billplz-sandbox.com/api/v3/bills';
+if (!is_string($bill['id'] ?? null) || !is_string($bill['url'] ?? null)) {
+    error_log('Billplz did not create the bill: ' . (curl_error($request) ?: $answer));
+    fail('The payment page is not available right now. You have not been charged.', 502);
+}
 
-
-$data = array(
-          'collection_id' => $collection_id,
-          'email' => $email,
-          'mobile' => $phone,
-          'name' => $name,
-          'amount' => $credit, 
-		  'description' => 'Payment for '.$userid,
-          'callback_url' => "https://canorcannot.com/pawpal/api/return_url",
-          'redirect_url' => "https://canorcannot.com/junjeang/pawpal/api/payment_update.php?userid=$userid&email=$email&name=$name&phone=$phone&credit=$credit&petid=$petid"
-);
-
-
-$process = curl_init($host );
-curl_setopt($process, CURLOPT_HEADER, 0);
-curl_setopt($process, CURLOPT_USERPWD, $api_key . ":");
-curl_setopt($process, CURLOPT_TIMEOUT, 30);
-curl_setopt($process, CURLOPT_RETURNTRANSFER, 1);
-curl_setopt($process, CURLOPT_SSL_VERIFYHOST, 0);
-curl_setopt($process, CURLOPT_SSL_VERIFYPEER, 0);
-curl_setopt($process, CURLOPT_POSTFIELDS, http_build_query($data) ); 
-
-$return = curl_exec($process);
-curl_close($process);
-
-$bill = json_decode($return, true);
-
-echo "<pre>".print_r($bill, true)."</pre>";
-header("Location: {$bill['url']}");
-?>
+query('INSERT INTO tbl_payments (bill_id, user_id, pet_id, amount_cents) VALUES (?, ?, ?, ?)', [
+    $bill['id'],
+    $user['user_id'],
+    $pet['pet_id'],
+    $cents,
+]);
+sendJsonResponse(['success' => true, 'url' => $bill['url']]);

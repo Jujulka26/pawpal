@@ -1,8 +1,7 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:pawpal/models/user.dart';
-import 'package:pawpal/myconfig.dart';
 import 'package:pawpal/screens/editprofilescreen.dart';
 import 'package:pawpal/shared/mydrawer.dart';
 
@@ -57,8 +56,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.user.name ?? ''), centerTitle: true),
       drawer: MyDrawer(user: widget.user),
-      body: Center(
-        child: Padding(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(32.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
@@ -69,13 +69,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 backgroundColor: Colors.grey[300],
                 child: ClipOval(
                   child: Image.network(
-                    '${MyConfig.baseUrl}/pawpal/api/profiles/profile_${widget.user.userId}.jpg',
+                    Api.profilePhotoUrl(widget.user.userId),
                     fit: BoxFit.cover,
                     width: 100,
                     height: 100,
                     errorBuilder: (context, error, stackTrace) {
                       return Text(
-                        widget.user.name?.substring(0, 1).toUpperCase() ?? '',
+                        initialOf(widget.user.name),
                         style: const TextStyle(fontSize: 30),
                       );
                     },
@@ -167,40 +167,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> loadProfile() async {
-    http
-        .get(
-          Uri.parse(
-            '${MyConfig.baseUrl}/pawpal/api/get_user_profile.php?userid=${widget.user.userId}',
-          ),
-        )
-        .then((response) {
-          if (response.statusCode == 200) {
-            if (!mounted) return;
-            var jsonResponse = response.body;
-            var resarray = jsonDecode(jsonResponse);
-            if (resarray['success'] == true) {
-              User user = User.fromJson(resarray['data'][0]);
-              widget.user = user;
-              loadUserInfo();
-              setState(() {});
-            } else {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          } else {
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text("Failed to load profile"),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        });
+    try {
+      final user = await Api.profile();
+      if (!mounted) return;
+      setState(() {
+        widget.user = user;
+        loadUserInfo();
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showMessage(context, e.message);
+    }
   }
 }

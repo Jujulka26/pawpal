@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:pawpal/models/user.dart';
-import 'package:pawpal/myconfig.dart';
 import 'package:pawpal/shared/animated_route.dart';
-import 'package:pawpal/screens/loginscreen.dart';
 import 'package:pawpal/screens/mainscreen.dart';
 import 'package:pawpal/screens/publiclistingscreen.dart';
 import 'package:pawpal/screens/profilescreen.dart';
 import 'package:pawpal/screens/donationhistoryscreen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class MyDrawer extends StatefulWidget {
   final User? user;
@@ -31,13 +30,13 @@ class _MyDrawerState extends State<MyDrawer> {
               backgroundColor: Colors.grey[300],
               child: ClipOval(
                 child: Image.network(
-                  '${MyConfig.baseUrl}/pawpal/api/profiles/profile_${widget.user?.userId}.jpg',
+                  Api.profilePhotoUrl(widget.user?.userId),
                   fit: BoxFit.cover,
                   width: 100,
                   height: 100,
                   errorBuilder: (context, error, stackTrace) {
                     return Text(
-                      widget.user?.name?.substring(0, 1).toUpperCase() ?? '',
+                      initialOf(widget.user?.name),
                       style: const TextStyle(fontSize: 30),
                     );
                   },
@@ -85,8 +84,8 @@ class _MyDrawerState extends State<MyDrawer> {
             leading: Icon(Icons.person_outline),
             title: Text('Profile'),
             onTap: () {
-              if (widget.user!.userId == '0') {
-                showLoginRequiredDialog();
+              if (isGuest(widget.user)) {
+                showLoginRequiredDialog(context);
               } else {
                 Navigator.pushReplacement(
                   context,
@@ -121,41 +120,6 @@ class _MyDrawerState extends State<MyDrawer> {
     );
   }
 
-  Future<void> removeUserSession() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    prefs.remove('userId');
-  }
-
-  void showLoginRequiredDialog() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('Login Required'),
-          content: Text('You need to be logged in to perform this action.'),
-          actions: [
-            TextButton(
-              child: Text('Cancel'),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('Login'),
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (context) => const LoginScreen()),
-                );
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   void showLogoutDialog() {
     showDialog(
       context: context,
@@ -173,12 +137,8 @@ class _MyDrawerState extends State<MyDrawer> {
             TextButton(
               child: Text('Logout'),
               onPressed: () {
-                removeUserSession();
-                Navigator.pop(context);
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (context) => const LoginScreen()),
-                );
+                Api.logout();
+                goToLogin(Navigator.of(context));
               },
             ),
           ],

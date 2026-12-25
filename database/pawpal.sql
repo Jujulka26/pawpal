@@ -1,11 +1,5 @@
--- phpMyAdmin SQL Dump
--- version 5.2.1
--- https://www.phpmyadmin.net/
---
--- Host: localhost:3306
--- Generation Time: Jan 10, 2026 at 01:25 AM
--- Server version: 10.3.39-MariaDB-log-cll-lve
--- PHP Version: 8.1.34
+-- PawPal database with made-up sample data.
+-- Both sample accounts use the password demo1234. Remove them on a public server.
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -18,7 +12,7 @@ SET time_zone = "+00:00";
 /*!40101 SET NAMES utf8mb4 */;
 
 --
--- Database: `canortxw_junjeang_pawpal_db`
+-- Database: `pawpal`
 --
 
 -- --------------------------------------------------------
@@ -126,8 +120,31 @@ CREATE TABLE `tbl_users` (
 --
 
 INSERT INTO `tbl_users` (`user_id`, `name`, `email`, `password`, `phone`, `reg_date`) VALUES
-(1, 'Danielle', 'Danielle09@gmail.com', '7c4a8d09ca3762af61e59520943dc26494f8941b', '0123456789', '2026-01-09 06:29:17'),
-(2, 'Mo', 'demo03@gmail.com', '7c4a8d09ca3762af61e59520943dc26494f8941b', '0123455555', '2026-01-09 23:28:16');
+(1, 'Demo Owner', 'owner@example.com', '$2y$10$p6jk3p9GAY2IbSJt8nEZuesJClpRz3JmHI3Atpmhdbtc4isn9Tz92', '0100000001', '2026-01-09 06:29:17'),
+(2, 'Demo Donor', 'donor@example.com', '$2y$10$p6jk3p9GAY2IbSJt8nEZuesJClpRz3JmHI3Atpmhdbtc4isn9Tz92', '0100000002', '2026-01-09 23:28:16');
+
+--
+-- Login tokens (only their hash) and Billplz bills
+--
+
+CREATE TABLE `tbl_tokens` (
+  `token_hash` char(64) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  PRIMARY KEY (`token_hash`),
+  KEY `user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `tbl_payments` (
+  `bill_id` varchar(64) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `pet_id` int(11) NOT NULL,
+  `amount_cents` int(11) NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'pending',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `paid_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`bill_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Indexes for dumped tables
@@ -143,19 +160,22 @@ ALTER TABLE `tbl_adoptions`
 -- Indexes for table `tbl_donations`
 --
 ALTER TABLE `tbl_donations`
-  ADD PRIMARY KEY (`donation_id`);
+  ADD PRIMARY KEY (`donation_id`),
+  ADD KEY `user_id` (`user_id`);
 
 --
 -- Indexes for table `tbl_pets`
 --
 ALTER TABLE `tbl_pets`
-  ADD PRIMARY KEY (`pet_id`);
+  ADD PRIMARY KEY (`pet_id`),
+  ADD KEY `user_id` (`user_id`);
 
 --
 -- Indexes for table `tbl_users`
 --
 ALTER TABLE `tbl_users`
-  ADD PRIMARY KEY (`user_id`);
+  ADD PRIMARY KEY (`user_id`),
+  ADD UNIQUE KEY `email` (`email`);
 
 --
 -- AUTO_INCREMENT for dumped tables

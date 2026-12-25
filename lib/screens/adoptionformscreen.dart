@@ -1,14 +1,11 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:pawpal/models/user.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:pawpal/models/pet.dart';
-import 'package:pawpal/myconfig.dart';
 
 class AdoptionFormScreen extends StatefulWidget {
-  final User? user;
   final Pet? pet;
-  const AdoptionFormScreen({super.key, required this.user, required this.pet});
+  const AdoptionFormScreen({super.key, required this.pet});
 
   @override
   State<AdoptionFormScreen> createState() => _AdoptionFormScreenState();
@@ -16,6 +13,7 @@ class AdoptionFormScreen extends StatefulWidget {
 
 class _AdoptionFormScreenState extends State<AdoptionFormScreen> {
   late double screenWidth, screenHeight;
+  bool isLoading = false;
   TextEditingController motivationController = TextEditingController();
 
   @override
@@ -47,8 +45,9 @@ class _AdoptionFormScreenState extends State<AdoptionFormScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: Center(
-        child: Padding(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(30),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
@@ -61,12 +60,14 @@ class _AdoptionFormScreenState extends State<AdoptionFormScreen> {
                     'Adopt ',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
-                  Text(
-                    '${widget.pet?.petName}',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.deepOrange,
+                  Flexible(
+                    child: Text(
+                      '${widget.pet?.petName}',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.deepOrange,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 5),
@@ -81,9 +82,14 @@ class _AdoptionFormScreenState extends State<AdoptionFormScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Why do you want to adopt this pet?',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  const Flexible(
+                    child: Text(
+                      'Why do you want to adopt this pet?',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -107,12 +113,10 @@ class _AdoptionFormScreenState extends State<AdoptionFormScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                onPressed: () {
-                  showAdoptionDialog();
-                },
-                child: const Text(
-                  'Submit',
-                  style: TextStyle(color: Colors.white),
+                onPressed: isLoading ? null : showAdoptionDialog,
+                child: Text(
+                  isLoading ? 'Submitting...' : 'Submit',
+                  style: const TextStyle(color: Colors.white),
                 ),
               ),
             ],
@@ -160,47 +164,20 @@ class _AdoptionFormScreenState extends State<AdoptionFormScreen> {
     );
   }
 
-  submitAdoption() {
-    String motivation = motivationController.text.trim();
-    http
-        .post(
-          Uri.parse('${MyConfig.baseUrl}/pawpal/api/submit_adoption.php'),
-          body: {
-            'user_id': widget.user?.userId,
-            'pet_id': widget.pet?.petId,
-            'motivation': motivation,
-          },
-        )
-        .then((response) {
-          if (response.statusCode == 200) {
-            var resarray = jsonDecode(response.body);
-            if (resarray['success'] == true) {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.green,
-                ),
-              );
-              Navigator.pop(context);
-            } else {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          } else {
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Error submitting adoption request'),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        });
+  Future<void> submitAdoption() async {
+    setState(() => isLoading = true);
+    try {
+      final answer = await Api.post('submit_adoption.php', {
+        'pet_id': widget.pet?.petId ?? '',
+        'motivation': motivationController.text.trim(),
+      });
+      if (!mounted) return;
+      showMessage(context, answer['message'], success: true);
+      Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      showMessage(context, e.message);
+    }
   }
 }

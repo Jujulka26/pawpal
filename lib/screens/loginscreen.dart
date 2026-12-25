@@ -1,8 +1,7 @@
-import 'dart:convert';
 import 'package:pawpal/models/user.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:pawpal/myconfig.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'registerscreen.dart';
 import 'mainscreen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,7 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   late double screenHeight, screenWidth;
   bool visible = true;
   bool isChecked = false;
-  late User user;
+  bool isLoading = false;
 
   @override
   void initState() {
@@ -100,8 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           isChecked = value!;
                           setState(() {});
                           if (isChecked) {
-                            if (emailController.text.isNotEmpty &&
-                                passwordController.text.isNotEmpty) {
+                            if (emailController.text.isNotEmpty) {
                               prefUpdate(isChecked);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -112,9 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             } else {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text(
-                                    "Please fill your email and password",
-                                  ),
+                                  content: Text("Please fill your email"),
                                   backgroundColor: Colors.red,
                                 ),
                               );
@@ -144,12 +140,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton(
-                    onPressed: loginUser,
+                    onPressed: isLoading ? null : loginUser,
                     style: ElevatedButton.styleFrom(
                       minimumSize: Size(300, 40),
                       side: BorderSide(width: 1, color: Colors.deepOrange),
                     ),
-                    child: Text('Login'),
+                    child: Text(isLoading ? 'Logging in...' : 'Login'),
                   ),
                   const SizedBox(height: 15),
                   TextButton(
@@ -161,7 +157,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       );
                     },
-                    child: Text('Dont have an account? Register here.'),
+                    child: Text("Don't have an account? Register here."),
                   ),
                   TextButton(
                     onPressed: () {
@@ -169,7 +165,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         userId: '0',
                         name: 'Guest',
                         email: 'guest@email.com',
-                        password: 'guest',
                         phone: '0123456789',
                         regDate: '0000-00-00',
                       );
@@ -198,11 +193,9 @@ class _LoginScreenState extends State<LoginScreen> {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     if (isChecked) {
       prefs.setString('email', emailController.text);
-      prefs.setString('password', passwordController.text);
       prefs.setBool('rememberMe', isChecked);
     } else {
       prefs.remove('email');
-      prefs.remove('password');
       prefs.remove('rememberMe');
     }
   }
@@ -212,24 +205,15 @@ class _LoginScreenState extends State<LoginScreen> {
       bool? rememberMe = prefs.getBool('rememberMe');
       if (rememberMe != null && rememberMe) {
         String? email = prefs.getString('email');
-        String? password = prefs.getString('password');
+        if (!mounted) return;
         emailController.text = email ?? '';
-        passwordController.text = password ?? '';
         isChecked = true;
         setState(() {});
       }
     });
   }
 
-  void saveUserSession() async {
-    if (user.userId == '0') {
-      return;
-    }
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    prefs.setString('userId', user.userId ?? '');
-  }
-
-  void loginUser() {
+  Future<void> loginUser() async {
     String email = emailController.text.trim();
     String password = passwordController.text.trim();
     if (email.isEmpty || password.isEmpty) {
@@ -241,46 +225,21 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       return;
     }
-    http
-        .post(
-          Uri.parse('${MyConfig.baseUrl}/pawpal/api/login_user.php'),
-          body: {'email': email, 'password': password},
-        )
-        .then((response) {
-          if (response.statusCode == 200) {
-            var resarray = jsonDecode(response.body);
-            if (resarray['success'] == true) {
-              user = User.fromJson(resarray['data'][0]);
-              saveUserSession();
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text("Login successful"),
-                  backgroundColor: Colors.green,
-                ),
-              );
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (context) => MainScreen(user: user)),
-              );
-            } else {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          } else {
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text("Login failed: ${response.statusCode}"),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        });
+    setState(() => isLoading = true);
+    try {
+      final user = await Api.login(email, password);
+      // Keep the remembered email up to date
+      if (isChecked) prefUpdate(true);
+      if (!mounted) return;
+      showMessage(context, "Login successful", success: true);
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => MainScreen(user: user)),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      showMessage(context, e.message);
+    }
   }
 }

@@ -45,5 +45,11 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>PawPal uses the camera to take pet and profile photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>PawPal lets you choose pet and profile photos.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>PawPal adds your location to a pet you submit.</string>
 </dict>
 </plist>

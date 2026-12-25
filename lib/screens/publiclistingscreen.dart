@@ -1,9 +1,7 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:pawpal/shared/api.dart';
 import 'package:pawpal/models/user.dart';
 import 'package:pawpal/models/pet.dart';
-import 'package:pawpal/myconfig.dart';
 import 'package:pawpal/shared/mydrawer.dart';
 import 'package:pawpal/screens/petdetailsscreen.dart';
 
@@ -23,8 +21,10 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
   int numofpage = 1;
   int curpage = 1;
   int numofresult = 0;
+  String currentSearch = '';
+  int lastRequest = 0;
   String? selectedType;
-  List<String> petTypes = ["Cat", "Dog", "Other"];
+  List<String> petTypes = ["Cat", "Dog", "Rabbit", "Other"];
 
   @override
   void initState() {
@@ -53,7 +53,7 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
         actions: [
           IconButton(
             onPressed: () {
-              loadPublicPets('');
+              loadPublicPets(currentSearch, page: curpage);
             },
             icon: const Icon(Icons.refresh),
           ),
@@ -83,11 +83,7 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
                           hintText: 'Search pets by name',
                           autoFocus: false,
                           onSubmitted: (value) {
-                            if (value.isEmpty) {
-                              loadPublicPets('');
-                            } else {
-                              loadPublicPets(value);
-                            }
+                            loadPublicPets(value.trim());
                           },
                           trailing: [
                             if (searchController.text.isNotEmpty)
@@ -121,6 +117,7 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
                       Flexible(
                         flex: 7,
                         child: DropdownButtonFormField<String>(
+                          isExpanded: true,
                           initialValue: selectedType,
                           decoration: InputDecoration(
                             suffixIcon:
@@ -200,7 +197,7 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
                                   ),
                                 ),
                               );
-                              loadPublicPets('');
+                              loadPublicPets(currentSearch, page: curpage);
                             },
                             child: Card(
                               elevation: 4,
@@ -224,7 +221,11 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
                                         height: screenWidth * 0.22,
                                         color: Colors.grey[400],
                                         child: Image.network(
-                                          '${MyConfig.baseUrl}/pawpal/api/${petList[index].imagePaths.toString().split(",")[0]}',
+                                          Api.imageUrl(
+                                            petList[index].imagePaths?.split(
+                                              ",",
+                                            )[0],
+                                          ),
                                           fit: BoxFit.cover,
                                           errorBuilder:
                                               (context, error, stackTrace) {
@@ -257,11 +258,13 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
                                           //====================================PET TYPE & AGE
                                           Row(
                                             children: [
-                                              Text(
-                                                '${petList[index].petType} • ${petList[index].petAge} yrs',
-                                                style: TextStyle(
-                                                  color: Colors.grey[800],
-                                                  fontSize: 13,
+                                              Flexible(
+                                                child: Text(
+                                                  '${petList[index].petType} • ${petList[index].petAge} yrs',
+                                                  style: TextStyle(
+                                                    color: Colors.grey[800],
+                                                    fontSize: 13,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -325,8 +328,7 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
                     bool isSelected = (curpage - 1) == index;
                     return TextButton(
                       onPressed: () {
-                        curpage = index + 1;
-                        loadPublicPets('');
+                        loadPublicPets(currentSearch, page: index + 1);
                       },
                       style: TextButton.styleFrom(
                         backgroundColor: isSelected
@@ -360,51 +362,33 @@ class _PublicListingScreenState extends State<PublicListingScreen> {
     );
   }
 
-  void loadPublicPets(String searchQuery) {
-    petList.clear();
+  Future<void> loadPublicPets(String searchQuery, {int page = 1}) async {
+    final request = ++lastRequest;
+    currentSearch = searchQuery;
+    curpage = page;
     setState(() {
+      petList.clear();
       status = "Loading...";
     });
-
-    String url =
-        "${MyConfig.baseUrl}/pawpal/api/get_public_pets_listing.php"
-        "?search=$searchQuery&curpage=$curpage";
-
-    if (selectedType != null) {
-      url += "&type=$selectedType";
+    try {
+      final answer = await Api.get('get_public_pets_listing.php', {
+        'search': searchQuery,
+        'curpage': '$page',
+        'type': ?selectedType,
+      });
+      // A newer search was started while this one was loading
+      if (!mounted || request != lastRequest) return;
+      setState(() {
+        petList = [for (var item in answer['data']) Pet.fromJson(item)];
+        numofpage = int.parse(answer['numofpage'].toString());
+        numofresult = int.parse(answer['numberofresult'].toString());
+        status = searchQuery.isEmpty
+            ? "No pets available at the moment"
+            : "No pets found matching your search";
+      });
+    } on ApiException catch (e) {
+      if (!mounted || request != lastRequest) return;
+      setState(() => status = e.message);
     }
-
-    http.get(Uri.parse(url)).then((response) {
-      if (response.statusCode == 200) {
-        var jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['success'] == true &&
-            jsonResponse['data'] != null &&
-            jsonResponse['data'].isNotEmpty) {
-          petList.clear();
-          for (var item in jsonResponse['data']) {
-            petList.add(Pet.fromJson(item));
-          }
-          numofpage = int.parse(jsonResponse['numofpage'].toString());
-          numofresult = int.parse(jsonResponse['numberofresult'].toString());
-          setState(() {
-            status = "";
-          });
-        } else {
-          setState(() {
-            petList.clear();
-            if (searchQuery.isEmpty) {
-              status = "No pets available at the moment";
-            } else {
-              status = "No pets found matching your search";
-            }
-          });
-        }
-      } else {
-        setState(() {
-          petList.clear();
-          status = "Failed to load pets";
-        });
-      }
-    });
   }
 }

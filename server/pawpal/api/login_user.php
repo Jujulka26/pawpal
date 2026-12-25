@@ -1,42 +1,40 @@
 <?php
-    header("Access-Control-Allow-Origin: *"); 
+require_once __DIR__ . '/common.php';
+requireMethod('POST');
 
-    if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-        
-        if (!isset($_POST['email']) || !isset($_POST['password'])) {
-            $response = array('success' => false, 'message' => 'Bad Request');
-            sendJsonResponse($response);
-            exit();
-        }
+$email = postText('email', 'your email', 100);
+$password = $_POST['password'] ?? '';
+$password = is_string($password) ? $password : '';
 
-        $email = $_POST['email'];
-        $password = $_POST['password'];
-        $hashedpassword = sha1($password);
-        include 'dbconnect.php';
-        $sqllogin = "SELECT * FROM `tbl_users` WHERE `email` = '$email' AND `password` = '$hashedpassword'";
-        $result = $conn->query($sqllogin);
+$user = query('SELECT * FROM tbl_users WHERE email = ? LIMIT 1', [$email])->fetch();
+$stored = $user['password'] ?? '';
+$isOldHash = preg_match('/^[0-9a-f]{40}$/i', $stored) === 1;
 
-        if ($result->num_rows > 0) {
-            $userdata = array();
-            while ($row = $result->fetch_assoc()) {
-                $userdata[] = $row;
-            }
-            $response = array('success' => true, 'message' => 'Login successful', 'data' => $userdata);
-            sendJsonResponse($response);
-        } else {
-            $response = array('success' => false, 'message' => 'Invalid email or password','data'=>null);
-            sendJsonResponse($response);
-        }
+if ($isOldHash) {
+    $matches = hash_equals(strtolower($stored), sha1($password));
+} else {
+    // Also hash for an unknown email, so the answer takes as long either way.
+    $matches = password_verify(
+        $password,
+        $stored ?: '$2y$10$9IiMSiuCft5MJgIzYk2BcutsCw3hs0aSZeAcebn76etR3feJtM3/S'
+    );
+}
+if (!$user || !$matches) {
+    fail('Invalid email or password');
+}
 
-    }else{
-        $response = array('success' => false, 'message' => 'Method Not Allowed');
-        sendJsonResponse($response);
-        exit();
-    }
+// Accounts from before keep working: their password is stored safely from now on.
+if ($isOldHash || password_needs_rehash($stored, PASSWORD_DEFAULT)) {
+    query('UPDATE tbl_users SET password = ? WHERE user_id = ?', [
+        password_hash($password, PASSWORD_DEFAULT),
+        $user['user_id'],
+    ]);
+}
 
-    function sendJsonResponse($sentArray)
-    {
-        header('Content-Type: application/json');
-        echo json_encode($sentArray);
-    }
-?>
+unset($user['password']);
+sendJsonResponse([
+    'success' => true,
+    'message' => 'Login successful',
+    'token' => createToken($user['user_id']),
+    'data' => [$user],
+]);

@@ -1,68 +1,52 @@
 <?php
-	header("Access-Control-Allow-Origin: *");
-	include 'dbconnect.php';
+require_once __DIR__ . '/common.php';
+requireMethod('POST');
 
-	if ($_SERVER['REQUEST_METHOD'] != 'POST') {
-		http_response_code(405);
-		echo json_encode(array('error' => 'Method Not Allowed'));
-		exit();
-	}
+$user = requireUser();
+$name = postText('pet_name', 'the pet name', 100);
+$type = postChoice('pet_type', 'a pet type', ['Cat', 'Dog', 'Rabbit', 'Other']);
+$gender = postChoice('pet_gender', 'a gender', ['Male', 'Female']);
+$age = filter_var($_POST['pet_age'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 200]]);
+$health = postChoice('pet_health', 'the pet health', ['Healthy', 'Sick', 'Injured']);
+$category = postChoice('category', 'a category', ['Adoption', 'Donation Request', 'Help/Rescue']);
+$description = postText('description', 'a description', 5000);
+$lat = filter_var($_POST['lat'] ?? '0.0', FILTER_VALIDATE_FLOAT);
+$lng = filter_var($_POST['lng'] ?? '0.0', FILTER_VALIDATE_FLOAT);
+$images = $_POST['image_paths'] ?? [];
 
-	$user_id = $_POST['user_id']; 
-    $pet_name = addslashes($_POST['pet_name']);
-    $pet_type = $_POST['pet_type'];
-    $pet_gender = $_POST['pet_gender'];
-    $pet_age = $_POST['pet_age'];   
-    $pet_health = $_POST['pet_health'];
-    $category = $_POST['category'];
-    $description = addslashes($_POST['description']);
-    $lat = $_POST['lat'];
-    $lng = $_POST['lng'];
+if ($age === false) {
+    fail('Please enter a valid pet age');
+}
+if ($lat === false || $lng === false || abs($lat) > 90 || abs($lng) > 180) {
+    fail('The location is not valid');
+}
+if (!is_array($images) || !$images) {
+    fail('Please select an image');
+}
+if (count($images) > 3) {
+    fail('Please choose at most 3 photos');
+}
 
-    $filenames = array();
-    $decodedimages = array();
-    if (isset($_POST['image_paths'])) {
-        $image_paths = $_POST['image_paths'];
-        foreach ($image_paths as $index => $base64_image) {
-            $filename = "pet_" . $user_id . "_" . uniqid() . "_" . $index . ".jpg";
-            $filenames[] = $filename;
-            $decodedimages[] = base64_decode($base64_image);
-        }
+// Check every photo first, so a bad one never leaves a half saved pet.
+$photos = array_map('decodeImage', array_values($images));
+
+$paths = [];
+try {
+    foreach ($photos as $index => [$bytes, $extension]) {
+        $path = "uploads/pet_{$user['user_id']}_" . bin2hex(random_bytes(8)) . "_$index.$extension";
+        $paths[] = $path;
+        saveFile($path, $bytes);
     }
-
-    $db_paths = array();
-    foreach($filenames as $fname) {
-        $db_paths[] = "uploads/" . $fname;
+    query(
+        'INSERT INTO tbl_pets
+            (user_id, pet_name, pet_type, pet_gender, pet_age, pet_health, category, description, image_paths, lat, lng)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [$user['user_id'], $name, $type, $gender, $age, $health, $category, $description, implode(',', $paths), (string) $lat, (string) $lng]
+    );
+} catch (Throwable $e) {
+    foreach ($paths as $path) {
+        @unlink(__DIR__ . "/$path");
     }
-    $image_paths_string = implode(",", $db_paths);
-
-	// Insert new service into database
-	$sqlinsertservice = "INSERT INTO `tbl_pets`(`user_id`, `pet_name`, `pet_type`, `pet_gender`, `pet_age`, `pet_health`, `category`, `description`, `image_paths`, `lat`, `lng`) 
-	VALUES ('$user_id','$pet_name','$pet_type','$pet_gender','$pet_age','$pet_health','$category','$description', '$image_paths_string', '$lat', '$lng')";
-	try{
-		if ($conn->query($sqlinsertservice) === TRUE){
-            for ($i = 0; $i < count($filenames); $i++) {
-                $filename = $filenames[$i];
-                $decodedImage = $decodedimages[$i];
-                file_put_contents("uploads/" . $filename, $decodedImage);
-            }
-
-			$response = array('success' => true, 'message' => 'Pet submitted successfully');
-			sendJsonResponse($response);
-		}else{
-			$response = array('success' => false, 'message' => 'Pet not submitted');
-			sendJsonResponse($response);
-		}
-        
-	}catch(Exception $e){
-		$response = array('success' => false, 'message' => $e->getMessage());
-		sendJsonResponse($response);
-	}
-
-    //	function to send json response	
-    function sendJsonResponse($sentArray)
-    {
-        header('Content-Type: application/json');
-        echo json_encode($sentArray);
-    }
-?>
+    throw $e;
+}
+sendJsonResponse(['success' => true, 'message' => 'Pet submitted successfully']);

@@ -20,14 +20,14 @@ class Donation {
   });
 
   Donation.fromJson(Map<String, dynamic> json) {
-    donationId = json['donation_id'];
-    userId = json['user_id'];
-    petId = json['pet_id'];
-    petName = json['pet_name'];
-    donationType = json['donation_type'];
-    amount = json['amount'];
-    description = json['description'];
-    donationDate = json['donation_date'];
+    donationId = json['donation_id']?.toString();
+    userId = json['user_id']?.toString();
+    petId = json['pet_id']?.toString();
+    petName = json['pet_name']?.toString();
+    donationType = json['donation_type']?.toString();
+    amount = json['amount']?.toString();
+    description = json['description']?.toString();
+    donationDate = json['donation_date']?.toString();
   }
 
   Map<String, dynamic> toJson() {

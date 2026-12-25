@@ -3,10 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:http/http.dart' as http;
-import '../myconfig.dart';
 import '../models/user.dart';
 
 class SubmitPetScreen extends StatefulWidget {
@@ -27,7 +28,8 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
   String selectedPetGender = 'Male';
   String selectedPetHealth = 'Healthy';
   late double screenWidth, screenHeight;
-  late Position mypostion;
+  Position? myposition;
+  bool isLoading = false;
   List<File> images = [];
   List<Uint8List> webImages = [];
   TextEditingController petNameController = TextEditingController();
@@ -76,7 +78,9 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                               padding: const EdgeInsets.only(right: 10.0),
                               child: GestureDetector(
                                 onTap: () {
-                                  kIsWeb ? openGallery() : pickimagedialog();
+                                  kIsWeb
+                                      ? openGallery(index)
+                                      : pickimagedialog(index);
                                 },
                                 child: Container(
                                   width: screenWidth * 0.7,
@@ -144,6 +148,8 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                   const SizedBox(height: 10),
                   //==============================================Pet Type Dropdown
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: selectedPetType,
                     decoration: InputDecoration(
                       labelText: 'Select Pet Type',
                       border: OutlineInputBorder(
@@ -169,6 +175,8 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                       Flexible(
                         flex: 3,
                         child: DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: selectedPetGender,
                           decoration: InputDecoration(
                             labelText: 'Select Pet Gender',
                             border: OutlineInputBorder(
@@ -208,6 +216,8 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                   const SizedBox(height: 10),
                   //==============================================Pet Health Dropdown
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: selectedPetHealth,
                     decoration: InputDecoration(
                       labelText: 'Select Pet Health',
                       border: OutlineInputBorder(
@@ -229,6 +239,8 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                   const SizedBox(height: 10),
                   //==============================================Submission Category Dropdown
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: selectedCategory,
                     decoration: InputDecoration(
                       labelText: 'Select Submission Category',
                       border: OutlineInputBorder(
@@ -303,12 +315,13 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                           );
                           try {
                             // error handling for _getLocation
-                            mypostion = await _getLocation();
+                            final position = await _getLocation();
                             if (!context.mounted) return;
                             Navigator.pop(context); // close the loading dialog
                             setState(() {
+                              myposition = position;
                               locationController.text =
-                                  'Lat: ${mypostion.latitude}, Lng: ${mypostion.longitude}';
+                                  'Lat: ${position.latitude}, Lng: ${position.longitude}';
                             });
                           } catch (e) {
                             if (!context.mounted) return;
@@ -335,11 +348,9 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    onPressed: () {
-                      showSubmitDialog();
-                    },
+                    onPressed: isLoading ? null : showSubmitDialog,
                     child: Text(
-                      'Submit',
+                      isLoading ? 'Submitting...' : 'Submit',
                       style: TextStyle(color: Colors.white),
                     ),
                   ),
@@ -437,7 +448,7 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
   }
 
   // submit pet to server
-  void submitPet() {
+  Future<void> submitPet() async {
     List<String> base64image = [];
     if (kIsWeb) {
       for (var bytes in webImages) {
@@ -451,16 +462,7 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
     String petName = petNameController.text.trim();
     int petAge = int.parse(petAgeController.text.trim());
     String description = descriptionController.text.trim();
-    String lat = "0.0";
-    String lng = "0.0";
-    try {
-      lat = mypostion.latitude.toString();
-      lng = mypostion.longitude.toString();
-    } catch (e) {
-      // if location not fetched, do nothing and use default 0.0 values
-    }
     Map<String, String> body = {
-      'user_id': widget.user?.userId ?? '0',
       'pet_name': petName,
       'pet_type': selectedPetType,
       'pet_gender': selectedPetGender,
@@ -468,44 +470,28 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
       'pet_health': selectedPetHealth,
       'category': selectedCategory,
       'description': description,
-      'lat': lat,
-      'lng': lng,
+      // 0.0 when the location was not filled in
+      'lat': '${myposition?.latitude ?? 0.0}',
+      'lng': '${myposition?.longitude ?? 0.0}',
     };
     for (int i = 0; i < base64image.length; i++) {
       body['image_paths[$i]'] = base64image[i];
     }
 
-    http
-        .post(
-          Uri.parse('${MyConfig.baseUrl}/pawpal/api/submit_pet.php'),
-          body: body,
-        )
-        .then((response) {
-          if (response.statusCode == 200) {
-            var resarray = jsonDecode(response.body);
-            if (resarray['success'] == true) {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.green,
-                ),
-              );
-              Navigator.pop(context);
-            } else {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          }
-        });
+    setState(() => isLoading = true);
+    try {
+      final answer = await Api.post('submit_pet.php', body);
+      if (!mounted) return;
+      showMessage(context, answer['message'], success: true);
+      Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      showMessage(context, e.message);
+    }
   }
 
-  void pickimagedialog() {
+  void pickimagedialog(int index) {
     showDialog(
       context: context,
       builder: (context) {
@@ -519,7 +505,7 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                 title: Text('Camera'),
                 onTap: () {
                   Navigator.pop(context);
-                  openCamera();
+                  openCamera(index);
                 },
               ),
               ListTile(
@@ -527,7 +513,7 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
                 title: Text('Gallery'),
                 onTap: () {
                   Navigator.pop(context);
-                  openGallery();
+                  openGallery(index);
                 },
               ),
             ],
@@ -537,31 +523,43 @@ class _SubmitPetScreenState extends State<SubmitPetScreen> {
     );
   }
 
-  Future<void> openCamera() async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(source: ImageSource.camera);
-    if (pickedFile != null) {
-      if (kIsWeb) {
-        webImages.add(await pickedFile.readAsBytes());
-        setState(() {});
-      } else {
-        images.add(File(pickedFile.path)); // mobile
-        setState(() {});
-      }
+  Future<void> openCamera(int index) => pickPhoto(ImageSource.camera, index);
+
+  Future<void> openGallery(int index) => pickPhoto(ImageSource.gallery, index);
+
+  Future<void> pickPhoto(ImageSource source, int index) async {
+    final XFile? pickedFile;
+    try {
+      // Full size photos are too large to send
+      pickedFile = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+    } on PlatformException {
+      if (!mounted) return;
+      showMessage(context, "Please allow access to the camera and photos");
+      return;
     }
+    if (pickedFile == null) return;
+    final bytes = kIsWeb ? await pickedFile.readAsBytes() : null;
+    if (!mounted) return;
+    setState(() {
+      if (kIsWeb) {
+        putPhoto(webImages, index, bytes!);
+      } else {
+        putPhoto(images, index, File(pickedFile!.path)); // mobile
+      }
+    });
   }
 
-  Future<void> openGallery() async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(source: ImageSource.gallery);
-    if (pickedFile != null) {
-      if (kIsWeb) {
-        webImages.add(await pickedFile.readAsBytes());
-        setState(() {});
-      } else {
-        images.add(File(pickedFile.path)); // mobile
-        setState(() {});
-      }
+  // Tapping a photo replaces it, tapping an empty box adds one
+  void putPhoto<T>(List<T> photos, int index, T photo) {
+    if (index < photos.length) {
+      photos[index] = photo;
+    } else {
+      photos.add(photo);
     }
   }
 
