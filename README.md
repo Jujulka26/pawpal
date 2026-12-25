@@ -1,17 +1,63 @@
-# 🐾 PawPal - Pet Adoption & Donation App
+<div align="center">
 
-## ✨ Features
+<img src="assets/images/pawpal.png" alt="PawPal logo" width="96">
 
-- User registration and login
-- Submit a pet with photos and location
-- Public pet listing with search and filter
-- Pet details and adoption request
-- Donation module (Food, Medical, Money)
-- Online payment using Billplz
-- Donation history
-- User profile and edit profile (including profile image upload)
+# PawPal
 
-## 🚀 Setup Instructions
+**A mobile app to adopt a pet, ask for help and donate**
+
+<p>
+  <a href="https://github.com/Jujulka26/pawpal/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Jujulka26/pawpal/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white">
+  <img alt="PHP 8.1+" src="https://img.shields.io/badge/PHP%208.1%2B-777BB4?style=flat-square&logo=php&logoColor=white">
+  <img alt="MariaDB" src="https://img.shields.io/badge/MariaDB-003545?style=flat-square&logo=mariadb&logoColor=white">
+  <img alt="Billplz payments" src="https://img.shields.io/badge/Billplz%20payments-2D5BFF?style=flat-square&logo=&logoColor=white">
+</p>
+
+<p>
+  <a href="#features">Features</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#security">Security</a> ·
+  <a href="#api">API</a>
+</p>
+
+</div>
+
+
+<p align="center">
+  <img src="docs/listing.png" alt="Public pet listings" width="19%">
+  <img src="docs/details.png" alt="Pet details" width="19%">
+  <img src="docs/donate.png" alt="Donation form" width="19%">
+  <img src="docs/history.png" alt="Donation history" width="19%">
+  <img src="docs/login.png" alt="Login" width="19%">
+</p>
+
+## Features
+
+- **Pets:** submit a pet with up to 3 photos and its location, for adoption, donations or rescue
+- **Find:** public listing with search, type filter and pages, also as a guest
+- **Adopt:** send a request with your motivation
+- **Donate:** food, medical help or money, with a history of everything you gave
+- **Pay online:** money donations go through Billplz
+- **Profile:** register, log in, and change your details and photo
+
+## How it works
+
+```mermaid
+flowchart LR
+    app["Flutter app"] -- "HTTPS with login token" --> api["PHP API"]
+    api --> db[("MariaDB")]
+    api -- "create bill" --> pay["Billplz"]
+    app -- "payment page" --> pay
+    pay -- "signed confirmation" --> api
+```
+
+## Getting started
+
+```bash
+git clone https://github.com/Jujulka26/pawpal.git
+```
 
 ### 1. Server and database
 
@@ -53,7 +99,7 @@ php server/tests/api_test.php
 The server test makes its own database and removes it afterwards. Set `DB_HOST`, `DB_PORT`, `DB_USER`
 and `DB_PASSWORD` if yours differ from XAMPP's.
 
-## 🔒 Security
+## Security
 
 - Passwords are hashed with bcrypt. Accounts from the first version move over at their next login.
 - After login the app keeps a token, never the password. The server takes the user from the token, so
@@ -62,7 +108,7 @@ and `DB_PASSWORD` if yours differ from XAMPP's.
 - A money donation is saved only after Billplz's signature is checked, once per bill, with the amount
   of the bill itself.
 
-## 📡 API
+## API
 
 🔑 = needs the header `Authorization: Bearer <token>`, which `login_user.php` returns.
 
@@ -82,3 +128,15 @@ and `DB_PASSWORD` if yours differ from XAMPP's.
 | payment.php 🔑 | POST | Create a Billplz bill and return its payment page |
 | payment_update.php | GET | Receipt page after paying |
 | payment_callback.php | POST | Billplz confirms a payment |
+
+## Project structure
+
+```
+lib/screens/        The app's pages
+lib/shared/         Server calls, helpers and the menu
+lib/models/         User, pet and donation
+server/pawpal/api/  PHP API
+database/           Database with sample data, and the upgrade script
+test/               App tests
+server/tests/       API tests
+```
