@@ -1,7 +1,6 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:pawpal/myconfig.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -18,9 +17,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   TextEditingController confirmPasswordController = TextEditingController();
   late double screenHeight, screenWidth;
   bool visible = true, visibleConfirm = true;
-  bool isLoading = false;
 
-  @override void dispose() {
+  @override
+  void dispose() {
     nameController.dispose();
     emailController.dispose();
     phoneController.dispose();
@@ -232,9 +231,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     String name,
     String phone,
   ) async {
-    setState(() {
-      isLoading = true;
-    });
     showDialog(
       context: context,
       builder: (context) {
@@ -250,68 +246,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
       },
       barrierDismissible: false,
     );
-    await http
-        .post(
-          Uri.parse('${MyConfig.baseUrl}/pawpal/api/register_user.php'),
-          body: {
-            'name': name,
-            'email': email,
-            'phone': phone,
-            'password': password,
-          },
-        )
-        .then((response) {
-          if (response.statusCode == 200) {
-            var resarray = jsonDecode(response.body);
-            if (resarray['success'] == true) {
-              if (!mounted) return;
-              if (isLoading) {
-                Navigator.pop(context); // Close the progress dialog
-                isLoading = false;
-              }
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Registration successful'),
-                  backgroundColor: Colors.green,
-                ),
-              );
-              Navigator.pop(context); // go back to login screen
-            } else {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          } else {
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Registration failed. Please try again.'),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        })
-        .timeout(
-          Duration(seconds: 10),
-          onTimeout: () {
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Request timed out. Please try again.'),
-                backgroundColor: Colors.red,
-              ),
-            );
-          },
-        );
-
-    if (isLoading) {
-      if (!mounted) return;
-      Navigator.pop(context); // Close the progress dialog
-      isLoading = false;
+    String? error;
+    try {
+      await Api.post('register_user.php', {
+        'name': name,
+        'email': email,
+        'phone': phone,
+        'password': password,
+      });
+    } on ApiException catch (e) {
+      error = e.message;
     }
+    if (!mounted) return;
+    Navigator.pop(context); // Close the progress dialog
+    if (error != null) {
+      showMessage(context, error);
+      return;
+    }
+    showMessage(context, 'Registration successful', success: true);
+    Navigator.pop(context); // go back to login screen
   }
 }

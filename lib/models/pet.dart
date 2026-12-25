@@ -32,20 +32,20 @@ class Pet {
   });
 
   Pet.fromJson(Map<String, dynamic> json) {
-    petId = json['pet_id'];
-    userId = json['user_id'];
-    name = json['name'];
-    petName = json['pet_name'];
-    petType = json['pet_type'];
-    petGender = json['pet_gender'];
-    petAge = json['pet_age'];
-    petHealth = json['pet_health'];
-    category = json['category'];
-    description = json['description'];
-    imagePaths = json['image_paths'];
-    lat = json['lat'];
-    lng = json['lng'];
-    createdAt = json['created_at'];
+    petId = json['pet_id']?.toString();
+    userId = json['user_id']?.toString();
+    name = json['name']?.toString();
+    petName = json['pet_name']?.toString();
+    petType = json['pet_type']?.toString();
+    petGender = json['pet_gender']?.toString();
+    petAge = json['pet_age']?.toString();
+    petHealth = json['pet_health']?.toString();
+    category = json['category']?.toString();
+    description = json['description']?.toString();
+    imagePaths = json['image_paths']?.toString();
+    lat = json['lat']?.toString();
+    lng = json['lng']?.toString();
+    createdAt = json['created_at']?.toString();
   }
 
   Map<String, dynamic> toJson() {

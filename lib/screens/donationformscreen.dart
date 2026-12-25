@@ -1,15 +1,12 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:pawpal/models/user.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:pawpal/models/pet.dart';
-import 'package:pawpal/myconfig.dart';
 import 'package:pawpal/screens/paymentscreen.dart';
 
 class DonationFormScreen extends StatefulWidget {
-  final User? user;
   final Pet? pet;
-  const DonationFormScreen({super.key, required this.user, required this.pet});
+  const DonationFormScreen({super.key, required this.pet});
 
   @override
   State<DonationFormScreen> createState() => _DonationFormScreenState();
@@ -21,6 +18,7 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
   TextEditingController amountController = TextEditingController();
   TextEditingController descriptionController = TextEditingController();
   late double screenWidth, screenHeight;
+  bool isLoading = false;
 
   @override
   dispose() {
@@ -52,8 +50,9 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: Center(
-        child: Padding(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(30.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
@@ -67,12 +66,14 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
                     'Donate for ',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
-                  Text(
-                    '${widget.pet?.petName}',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.deepOrange,
+                  Flexible(
+                    child: Text(
+                      '${widget.pet?.petName}',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.deepOrange,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 5),
@@ -119,7 +120,9 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
               selectedDonationType == 'Money'
                   ? TextField(
                       controller: amountController,
-                      keyboardType: TextInputType.number,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       decoration: const InputDecoration(
                         labelText: 'Donation Amount (RM)',
                         border: OutlineInputBorder(),
@@ -153,12 +156,10 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                onPressed: () {
-                  submitDonationDialog();
-                },
-                child: const Text(
-                  'Submit Donation',
-                  style: TextStyle(color: Colors.white),
+                onPressed: isLoading ? null : submitDonationDialog,
+                child: Text(
+                  isLoading ? 'Submitting...' : 'Submit Donation',
+                  style: const TextStyle(color: Colors.white),
                 ),
               ),
             ],
@@ -179,8 +180,8 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
         );
         return;
       }
-      double? amount = double.tryParse(amountController.text);
-      if (amount == null || amount <= 0) {
+      double? amount = double.tryParse(amountController.text.trim());
+      if (amount == null || !amount.isFinite || amount < 0.01) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -193,7 +194,7 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
       }
     }
     if ((selectedDonationType == 'Food' || selectedDonationType == 'Medical') &&
-        descriptionController.text.isEmpty) {
+        descriptionController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text("Please enter donation description"),
@@ -219,16 +220,13 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
               onPressed: () {
                 Navigator.of(context).pop(); // Close the dialog
                 if (selectedDonationType == 'Money') {
-                  double rm = double.parse(amountController.text);
+                  double rm = double.parse(amountController.text.trim());
                   int credits = (rm * 100).round();
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => PaymentPage(
-                        user: widget.user!,
-                        pet: widget.pet!,
-                        credits: credits,
-                      ),
+                      builder: (context) =>
+                          PaymentPage(pet: widget.pet!, credits: credits),
                     ),
                   );
                 } else {
@@ -243,51 +241,21 @@ class _DonationFormScreenState extends State<DonationFormScreen> {
     );
   }
 
-  void submitDonation() {
-    // only non-money donations reach here, hence amount is 0
-    String amount = '0';
-    String description = descriptionController.text;
-    http
-        .post(
-          Uri.parse('${MyConfig.baseUrl}/pawpal/api/submit_donation.php'),
-          body: {
-            'user_id': widget.user?.userId,
-            'pet_id': widget.pet?.petId,
-            'donation_type': selectedDonationType,
-            'amount': amount,
-            'description': description,
-          },
-        )
-        .then((response) {
-          if (response.statusCode == 200) {
-            var resarray = jsonDecode(response.body);
-            if (resarray['success'] == true) {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.green,
-                ),
-              );
-              Navigator.pop(context);
-            } else {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(resarray['message']),
-                  backgroundColor: Colors.red,
-                ),
-              );
-            }
-          } else {
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text("Error submitting donation"),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        });
+  Future<void> submitDonation() async {
+    setState(() => isLoading = true);
+    try {
+      final answer = await Api.post('submit_donation.php', {
+        'pet_id': widget.pet?.petId ?? '',
+        'donation_type': selectedDonationType,
+        'description': descriptionController.text.trim(),
+      });
+      if (!mounted) return;
+      showMessage(context, answer['message'], success: true);
+      Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      showMessage(context, e.message);
+    }
   }
 }

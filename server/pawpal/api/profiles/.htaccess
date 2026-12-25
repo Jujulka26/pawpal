@@ -1,0 +1,10 @@
+# Photos only: nothing in this folder may run as a program.
+Options -Indexes
+<FilesMatch "\.(?i:php[0-9]?|phtml|phar|phps|cgi|pl|py|sh|html?|svg)(\.|$)">
+    Require all denied
+</FilesMatch>
+
+# The app shows these photos in Chrome too.
+<IfModule mod_headers.c>
+    Header set Access-Control-Allow-Origin "*"
+</IfModule>

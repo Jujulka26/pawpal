@@ -1,10 +1,7 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:pawpal/shared/api.dart';
 import 'package:pawpal/models/user.dart';
-import 'package:pawpal/myconfig.dart';
 import 'package:pawpal/screens/mainscreen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'loginscreen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -16,6 +13,7 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen> {
   late double screenHeight, screenWidth;
+  String? error;
 
   @override
   void initState() {
@@ -24,37 +22,26 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> checkSession() async {
-    await Future.delayed(const Duration(seconds: 2));
-
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? userId = prefs.getString('userId');
-
-    if (userId != null && userId != '0') {
-      final response = await http.get(
-        Uri.parse(
-          '${MyConfig.baseUrl}/pawpal/api/get_user_profile.php?userid=$userId',
-        ),
-      );
-
-      if (response.statusCode == 200) {
-        var res = jsonDecode(response.body);
-        if (res['success'] == true) {
-          User user = User.fromJson(res['data'][0]);
-          if (!mounted) return;
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => MainScreen(user: user)),
-          );
-          return;
-        }
-      }
+    setState(() => error = null);
+    final User? user;
+    try {
+      final results = await Future.wait([
+        Api.savedUser(),
+        Future<User?>.delayed(const Duration(seconds: 2)),
+      ]);
+      user = results.first;
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
+      return;
     }
 
-    // No session found, navigate to login screen
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      MaterialPageRoute(
+        builder: (_) =>
+            user == null ? const LoginScreen() : MainScreen(user: user),
+      ),
     );
   }
 
@@ -87,13 +74,25 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            SizedBox(
-              width: screenWidth * 0.6,
-              child: LinearProgressIndicator(
-                minHeight: 10,
-                borderRadius: BorderRadius.circular(8),
+            if (error == null)
+              SizedBox(
+                width: screenWidth * 0.6,
+                child: LinearProgressIndicator(
+                  minHeight: 10,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              )
+            else ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(error!, textAlign: TextAlign.center),
               ),
-            ),
+              const SizedBox(height: 10),
+              ElevatedButton(
+                onPressed: checkSession,
+                child: const Text('Try again'),
+              ),
+            ],
           ],
         ),
       ),

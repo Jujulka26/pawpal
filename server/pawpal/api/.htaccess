@@ -1,0 +1,3 @@
+# Some hosts do not pass the login token on to PHP without this.
+SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+Options -Indexes

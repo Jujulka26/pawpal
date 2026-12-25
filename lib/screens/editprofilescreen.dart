@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:flutter/services.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:pawpal/models/user.dart';
-import 'package:pawpal/myconfig.dart';
 
 // ignore: must_be_immutable
 class EditProfileScreen extends StatefulWidget {
@@ -52,8 +53,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
     return Scaffold(
       appBar: AppBar(title: Text('Edit Profile')),
-      body: Center(
-        child: Padding(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(32.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
@@ -153,9 +155,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   minimumSize: Size(screenWidth * 0.6, 40),
                   side: BorderSide(width: 1.5, color: Colors.deepOrange),
                 ),
-                onPressed: () {
-                  showSaveChangesDialog();
-                },
+                onPressed: isLoading ? null : showSaveChangesDialog,
                 child: Text('Save Changes'),
               ),
               if (isLoading)
@@ -183,12 +183,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       return Image.memory(webImage!, fit: BoxFit.cover);
     }
     return Image.network(
-      '${MyConfig.baseUrl}/pawpal/api/profiles/profile_${widget.user.userId}.jpg',
+      Api.profilePhotoUrl(widget.user.userId),
       fit: BoxFit.cover,
       errorBuilder: (context, error, stackTrace) {
         return Center(
           child: Text(
-            widget.user.name?.substring(0, 1).toUpperCase() ?? '',
+            initialOf(widget.user.name),
             style: const TextStyle(fontSize: 30),
           ),
         );
@@ -257,36 +257,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  Future<void> openCamera() async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(source: ImageSource.camera);
-    if (pickedFile != null) {
-      if (kIsWeb) {
-        webImage = await pickedFile.readAsBytes();
-        setState(() {});
-      } else {
-        image = File(pickedFile.path); // mobile
-        setState(() {});
-      }
-    }
-  }
+  Future<void> openCamera() => pickPhoto(ImageSource.camera);
 
-  Future<void> openGallery() async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(source: ImageSource.gallery);
-    if (pickedFile != null) {
-      if (kIsWeb) {
-        webImage = await pickedFile.readAsBytes();
-        setState(() {});
-      } else {
-        image = File(pickedFile.path); // mobile
-        setState(() {});
-      }
+  Future<void> openGallery() => pickPhoto(ImageSource.gallery);
+
+  Future<void> pickPhoto(ImageSource source) async {
+    final XFile? pickedFile;
+    try {
+      // Full size photos are too large to send
+      pickedFile = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+    } on PlatformException {
+      if (!mounted) return;
+      showMessage(context, "Please allow access to the camera and photos");
+      return;
     }
+    if (pickedFile == null) return;
+    final bytes = kIsWeb ? await pickedFile.readAsBytes() : null;
+    if (!mounted) return;
+    setState(() {
+      if (kIsWeb) {
+        webImage = bytes;
+      } else {
+        image = File(pickedFile!.path); // mobile
+      }
+    });
   }
 
   Future<void> editProfile() async {
-    if (nameController.text.isEmpty || phoneController.text.isEmpty) {
+    if (nameController.text.trim().isEmpty ||
+        phoneController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text("Please fill in all fields"),
@@ -314,41 +318,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() {
       isLoading = true;
     });
-    final response = await http.post(
-      Uri.parse('${MyConfig.baseUrl}/pawpal/api/update_profile.php'),
-      body: {
-        'userid': widget.user.userId,
+    try {
+      final answer = await Api.post('update_profile.php', {
         'name': name,
         'phone': phone,
         'image': base64image,
-      },
-    );
-    if (response.statusCode == 200) {
-      var data = jsonDecode(response.body);
-      if (data['success'] == true) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(data['message']),
-            backgroundColor: Colors.green,
-          ),
-        );
-        Navigator.pop(context, true);
-      } else {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(data['message']), backgroundColor: Colors.red),
-        );
-      }
-    } else {
+      });
+      if (base64image != "NA") Api.profilePhotoChanged();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Error updating profile"),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showMessage(context, answer['message'], success: true);
+      Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      showMessage(context, e.message);
     }
-    setState(() => isLoading = false);
   }
 }

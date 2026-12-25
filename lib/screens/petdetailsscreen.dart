@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:pawpal/models/user.dart';
 import 'package:pawpal/models/pet.dart';
-import 'package:pawpal/myconfig.dart';
 import 'package:pawpal/screens/adoptionformscreen.dart';
 import 'package:pawpal/screens/donationformscreen.dart';
 
@@ -36,10 +37,20 @@ class _PetDetailsScreenState extends State<PetDetailsScreen> {
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: Image.network(
-                "${MyConfig.baseUrl}/pawpal/api/${widget.pet!.imagePaths!.split(',')[0]}",
+                Api.imageUrl(widget.pet!.imagePaths?.split(',')[0]),
                 height: 250,
                 width: double.infinity,
                 fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  height: 250,
+                  width: double.infinity,
+                  color: Colors.grey[400],
+                  child: const Icon(
+                    Icons.broken_image,
+                    size: 60,
+                    color: Colors.grey,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 30),
@@ -104,7 +115,7 @@ class _PetDetailsScreenState extends State<PetDetailsScreen> {
                                 "Type: ",
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
-                              Text("${widget.pet!.petType}"),
+                              Expanded(child: Text("${widget.pet!.petType}")),
                             ],
                           ),
                         ),
@@ -121,7 +132,7 @@ class _PetDetailsScreenState extends State<PetDetailsScreen> {
                                 "Gender: ",
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
-                              Text("${widget.pet!.petGender}"),
+                              Expanded(child: Text("${widget.pet!.petGender}")),
                             ],
                           ),
                         ),
@@ -144,7 +155,9 @@ class _PetDetailsScreenState extends State<PetDetailsScreen> {
                                 "Age: ",
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
-                              Text("${widget.pet!.petAge} years"),
+                              Expanded(
+                                child: Text("${widget.pet!.petAge} years"),
+                              ),
                             ],
                           ),
                         ),
@@ -161,7 +174,7 @@ class _PetDetailsScreenState extends State<PetDetailsScreen> {
                                 "Health: ",
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
-                              Text("${widget.pet!.petHealth}"),
+                              Expanded(child: Text("${widget.pet!.petHealth}")),
                             ],
                           ),
                         ),
@@ -181,7 +194,7 @@ class _PetDetailsScreenState extends State<PetDetailsScreen> {
                           "Posted by: ",
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
-                        Text("${widget.pet?.name}"),
+                        Expanded(child: Text("${widget.pet?.name}")),
                       ],
                     ),
                   ],
@@ -198,13 +211,15 @@ class _PetDetailsScreenState extends State<PetDetailsScreen> {
                         side: BorderSide(width: 1.5, color: Colors.deepOrange),
                       ),
                       onPressed: () {
+                        if (isGuest(widget.user)) {
+                          showLoginRequiredDialog(context);
+                          return;
+                        }
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => AdoptionFormScreen(
-                              user: widget.user,
-                              pet: widget.pet,
-                            ),
+                            builder: (context) =>
+                                AdoptionFormScreen(pet: widget.pet),
                           ),
                         );
                       },
@@ -217,13 +232,15 @@ class _PetDetailsScreenState extends State<PetDetailsScreen> {
                         side: BorderSide(width: 1.5, color: Colors.deepOrange),
                       ),
                       onPressed: () {
+                        if (isGuest(widget.user)) {
+                          showLoginRequiredDialog(context);
+                          return;
+                        }
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => DonationFormScreen(
-                              user: widget.user,
-                              pet: widget.pet,
-                            ),
+                            builder: (context) =>
+                                DonationFormScreen(pet: widget.pet),
                           ),
                         );
                       },

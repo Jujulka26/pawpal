@@ -1,53 +1,37 @@
 <?php
-	header("Access-Control-Allow-Origin: *");
-	include 'dbconnect.php';
+require_once __DIR__ . '/common.php';
+requireMethod('POST');
 
-	if ($_SERVER['REQUEST_METHOD'] != 'POST') {
-		http_response_code(405);
-		echo json_encode(array('error' => 'Method Not Allowed'));
-		exit();
-	}
-	if (!isset($_POST['name']) || !isset($_POST['email']) || !isset($_POST['phone']) || !isset($_POST['password'])) {
-		http_response_code(400);
-		echo json_encode(array('error' => 'Bad Request'));
-		exit();
-	}
+$name = postText('name', 'your name', 100);
+$email = postText('email', 'your email', 100);
+$phone = postText('phone', 'your phone number', 20);
+$password = $_POST['password'] ?? '';
 
-    $name = $_POST['name'];
-	$email = $_POST['email'];
-	$phone = $_POST['phone'];
-	$password = $_POST['password'];
-	$hashedpassword = sha1($password);
-	
-	// Check if email already exists
-	$sqlcheckmail = "SELECT * FROM `tbl_users` WHERE `email` = '$email'";
-    $result = $conn->query($sqlcheckmail);
-	if ($result->num_rows > 0){
-		$response = array('success' => false, 'message' => 'Email already registered');
-		sendJsonResponse($response);
-		exit();
-	}
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    fail('Please enter a valid email address');
+}
+if (!is_string($password) || mb_strlen($password) < 6) {
+    fail('Password must be at least 6 characters');
+}
+// bcrypt ignores everything after 72 bytes
+if (strlen($password) > 72) {
+    fail('Password is too long (at most 72 characters)');
+}
 
-	// Insert new user into database
-	$sqlregister = "INSERT INTO `tbl_users`(`name`, `email`, `phone`, `password`) VALUES ('$name','$email','$phone','$hashedpassword')";
-	try{
-		if ($conn->query($sqlregister) === TRUE){
-			$response = array('success' => true, 'message' => 'User registered successfully');
-			sendJsonResponse($response);
-		}else{
-			$response = array('success' => false, 'message' => 'User registration failed');
-			sendJsonResponse($response);
-		}
-		
-	}catch(Exception $e){
-		$response = array('success' => false, 'message' => $e->getMessage());
-		sendJsonResponse($response);
-	}
-
-	//	function to send json response	
-	function sendJsonResponse($sentArray)
-	{
-		header('Content-Type: application/json');
-		echo json_encode($sentArray);
-	}
-?>
+if (query('SELECT 1 FROM tbl_users WHERE email = ?', [$email])->fetch()) {
+    fail('Email already registered');
+}
+try {
+    query('INSERT INTO tbl_users (name, email, phone, password) VALUES (?, ?, ?, ?)', [
+        $name,
+        $email,
+        $phone,
+        password_hash($password, PASSWORD_DEFAULT),
+    ]);
+} catch (PDOException $e) {
+    if (($e->errorInfo[1] ?? 0) === 1062) { // the same email was registered a moment ago
+        fail('Email already registered');
+    }
+    throw $e;
+}
+sendJsonResponse(['success' => true, 'message' => 'User registered successfully']);

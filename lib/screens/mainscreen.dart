@@ -1,11 +1,9 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:pawpal/screens/submitpetscreen.dart';
 import '../models/user.dart';
-import 'loginscreen.dart';
 import '../models/pet.dart';
-import '../myconfig.dart';
 import '../shared/mydrawer.dart';
 
 class MainScreen extends StatefulWidget {
@@ -23,6 +21,8 @@ class _MainScreenState extends State<MainScreen> {
   int numofpage = 1;
   int curpage = 1;
   int numofresult = 0;
+  String currentSearch = '';
+  int lastRequest = 0;
 
   @override
   void initState() {
@@ -105,7 +105,11 @@ class _MainScreenState extends State<MainScreen> {
                                       height: screenWidth * 0.22,
                                       color: Colors.grey[400],
                                       child: Image.network(
-                                        '${MyConfig.baseUrl}/pawpal/api/${petList[index].imagePaths.toString().split(",")[0]}',
+                                        Api.imageUrl(
+                                          petList[index].imagePaths?.split(
+                                            ",",
+                                          )[0],
+                                        ),
                                         fit: BoxFit.cover,
                                         errorBuilder:
                                             (context, error, stackTrace) {
@@ -200,7 +204,7 @@ class _MainScreenState extends State<MainScreen> {
                                             "Pet Type: ${petList[index].petType}\n"
                                             "Category: ${petList[index].category}\n"
                                             "Description: ${petList[index].description}\n"
-                                            "Location: ${petList[index].lat}, ${petList[index].lng}\n"
+                                            "Location: ${locationOf(petList[index])}\n"
                                             "Created at: ${petList[index].createdAt}",
                                           ), // Show full description here
                                           actions: [
@@ -238,8 +242,7 @@ class _MainScreenState extends State<MainScreen> {
                         : Colors.black;
                     return TextButton(
                       onPressed: () {
-                        curpage = index + 1;
-                        loadPets('');
+                        loadPets(currentSearch, page: index + 1);
                       },
                       child: Text(
                         (index + 1).toString(),
@@ -257,8 +260,8 @@ class _MainScreenState extends State<MainScreen> {
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           // button action
-          if (widget.user?.userId == '0') {
-            showLoginRequiredDialog();
+          if (isGuest(widget.user)) {
+            showLoginRequiredDialog(context);
           } else {
             await Navigator.push(
               context,
@@ -275,34 +278,11 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  void showLoginRequiredDialog() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('Login Required'),
-          content: Text('You need to be logged in to perform this action.'),
-          actions: [
-            TextButton(
-              child: Text('Cancel'),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('Login'),
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (context) => const LoginScreen()),
-                );
-              },
-            ),
-          ],
-        );
-      },
-    );
+  // 0.0, 0.0 is saved when the location was not filled in
+  String locationOf(Pet pet) {
+    final lat = double.tryParse(pet.lat ?? '') ?? 0;
+    final lng = double.tryParse(pet.lng ?? '') ?? 0;
+    return lat == 0 && lng == 0 ? 'Not given' : '${pet.lat}, ${pet.lng}';
   }
 
   void showSearchDialog() {
@@ -326,12 +306,7 @@ class _MainScreenState extends State<MainScreen> {
             TextButton(
               child: Text('Search'),
               onPressed: () {
-                String search = searchController.text;
-                if (search.isEmpty) {
-                  loadPets('');
-                } else {
-                  loadPets(search);
-                }
+                loadPets(searchController.text.trim());
                 Navigator.of(context).pop();
               },
             ),
@@ -341,50 +316,36 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  void loadPets(String searchQuery) {
-    // load pets from server
-    petList.clear();
+  Future<void> loadPets(String searchQuery, {int page = 1}) async {
+    final request = ++lastRequest;
+    currentSearch = searchQuery;
+    curpage = page;
+    if (isGuest(widget.user)) {
+      setState(() => status = "Log in to see and submit your pets");
+      return;
+    }
     setState(() {
+      petList.clear();
       status = "Loading...";
     });
-    http
-        .get(
-          Uri.parse(
-            "${MyConfig.baseUrl}/pawpal/api/get_my_pets.php?user_id=${widget.user?.userId ?? '0'}&search=$searchQuery&curpage=$curpage",
-          ),
-        )
-        .then((response) {
-          if (response.statusCode == 200) {
-            var jsonResponse = jsonDecode(response.body);
-            if (jsonResponse['success'] == true &&
-                jsonResponse['data'] != null &&
-                jsonResponse['data'].isNotEmpty) {
-              // has data → load to list
-              petList.clear();
-              for (var item in jsonResponse['data']) {
-                petList.add(Pet.fromJson(item));
-              }
-              numofpage = int.parse(jsonResponse['numofpage'].toString());
-              numofresult = int.parse(
-                jsonResponse['numberofresult'].toString(),
-              );
-              setState(() {
-                status = "";
-              });
-            } else {
-              // success but no data available
-              setState(() {
-                petList.clear();
-                status = "No submissions yet";
-              });
-            }
-          } else {
-            // request failed
-            setState(() {
-              petList.clear();
-              status = "Failed to load pets";
-            });
-          }
-        });
+    try {
+      final answer = await Api.get('get_my_pets.php', {
+        'search': searchQuery,
+        'curpage': '$page',
+      });
+      // A newer search was started while this one was loading
+      if (!mounted || request != lastRequest) return;
+      setState(() {
+        petList = [for (var item in answer['data']) Pet.fromJson(item)];
+        numofpage = int.parse(answer['numofpage'].toString());
+        numofresult = int.parse(answer['numberofresult'].toString());
+        status = searchQuery.isEmpty
+            ? "No submissions yet"
+            : "No pets found matching your search";
+      });
+    } on ApiException catch (e) {
+      if (!mounted || request != lastRequest) return;
+      setState(() => status = e.message);
+    }
   }
 }

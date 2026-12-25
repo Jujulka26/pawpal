@@ -1,7 +1,6 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:pawpal/myconfig.dart';
+import 'package:pawpal/shared/api.dart';
+import 'package:pawpal/shared/helpers.dart';
 import 'package:pawpal/models/user.dart';
 import 'package:pawpal/shared/mydrawer.dart';
 import 'package:pawpal/models/donation.dart';
@@ -138,15 +137,17 @@ class _DonationHistoryScreenState extends State<DonationHistoryScreen> {
                                         color: Colors.deepOrange,
                                       ),
                                       const SizedBox(width: 4),
-                                      Text(
-                                        donation.petName ?? 'N/A',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey[700],
-                                          fontWeight: FontWeight.w500,
+                                      // Pushes date to the rightmost side
+                                      Expanded(
+                                        child: Text(
+                                          donation.petName ?? 'N/A',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey[700],
+                                            fontWeight: FontWeight.w500,
+                                          ),
                                         ),
                                       ),
-                                      const Spacer(), // Pushes date to the rightmost side
                                       Text(
                                         donation.donationDate?.split(' ')[0] ??
                                             '',
@@ -172,34 +173,27 @@ class _DonationHistoryScreenState extends State<DonationHistoryScreen> {
   }
 
   // ================= LOAD DONATIONS =================
-  void loadDonationHistory() async {
-    donationList.clear();
+  Future<void> loadDonationHistory() async {
+    if (isGuest(widget.user)) {
+      setState(() => status = "Log in to see your donations");
+      return;
+    }
     setState(() {
+      donationList = [];
       status = "Loading...";
     });
-    final response = await http.get(
-      Uri.parse(
-        '${MyConfig.baseUrl}/pawpal/api/get_my_donations.php?userid=${widget.user?.userId}',
-      ),
-    );
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      if (data['success'] == true) {
-        setState(() {
-          donationList = (data['data'] as List)
-              .map((e) => Donation.fromJson(e))
-              .toList();
-          status = "";
-        });
-      } else {
-        setState(() {
-          status = "No donation history found.";
-        });
-      }
-    } else {
+    try {
+      final answer = await Api.get('get_my_donations.php');
+      if (!mounted) return;
       setState(() {
-        status = "Failed to load donation history.";
+        donationList = [
+          for (var item in answer['data']) Donation.fromJson(item),
+        ];
+        status = "No donation history found.";
       });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => status = e.message);
     }
   }
 
